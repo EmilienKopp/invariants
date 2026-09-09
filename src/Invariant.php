@@ -22,8 +22,9 @@ class Invariant
 
     /**
      * @param  list<string>  $touches  attribute names on the subject the rule is applied to
+     * @param  Throwable|null  $exception  a domain-specific exception thrown verbatim on a Strict violation; takes precedence over $message
      */
-    public function __construct(
+    final public function __construct(
         public readonly Closure $rule,
         public readonly string $message,
         public readonly mixed $default = null,
@@ -31,6 +32,7 @@ class Invariant
         public readonly HydrationPolicy $policy = HydrationPolicy::Strict,
         public readonly mixed $model = null,
         public readonly mixed $event = null,
+        public readonly ?Throwable $exception = null,
     ) {
         if ($this->policy === HydrationPolicy::AutoCorrect && $this->touches === []) {
             throw InvalidInvariantDefinitionException::autoCorrectWithoutTouches();
@@ -47,22 +49,24 @@ class Invariant
 
     /**
      * @param  list<string>  $touches
+     * @param  Throwable|null  $exception  thrown verbatim on a Strict violation; takes precedence over $message
      */
-    public static function make(Closure $rule, string $message, mixed $default = null, ?array $touches = [], ?HydrationPolicy $policy = HydrationPolicy::Strict, mixed $event = null): self
+    public static function make(Closure $rule, string $message, mixed $default = null, ?array $touches = [], ?HydrationPolicy $policy = HydrationPolicy::Strict, mixed $event = null, ?Throwable $exception = null): static
     {
-        return new self(
+        return new static(
             rule: $rule,
             default: $default,
             message: $message,
             touches: $touches,
             policy: $policy,
             event: $event,
+            exception: $exception,
         );
     }
 
-    public function on(mixed $model): self
+    public function on(mixed $model): static
     {
-        return new self(
+        return new static(
             touches: $this->touches,
             rule: $this->rule,
             default: $this->default,
@@ -70,12 +74,13 @@ class Invariant
             policy: $this->policy,
             model: $model,
             event: $this->event,
+            exception: $this->exception,
         );
     }
 
-    public static function fromArray(array $data): self
+    public static function fromArray(array $data): static
     {
-        return new self(
+        return new static(
             touches: $data['touches'],
             rule: $data['rule'],
             default: $data['default'],
@@ -83,6 +88,7 @@ class Invariant
             policy: $data['policy'] ?? HydrationPolicy::Strict,
             model: $data['model'] ?? null,
             event: $data['event'] ?? null,
+            exception: $data['exception'] ?? null,
         );
     }
 
@@ -122,6 +128,47 @@ class Invariant
         }
     }
 
+    /**
+     * Read-only evaluation of the rule: does the invariant currently hold?
+     * Unlike assert(), this never mutates the subject or records violations.
+     *
+     * @param  EnforcesInvariants|null  $subject  required when the rule touches properties
+     */
+    public function holds(?EnforcesInvariants $subject = null): bool
+    {
+        $subject ??= $this->model;
+        $rule = $this->rule;
+
+        if ($this->touches === []) {
+            return (bool) $rule();
+        }
+
+        if ($subject === null) {
+            throw MissingSubjectException::forTouches();
+        }
+
+        foreach ($this->touches as $property) {
+            if ($this->ignored !== [] && in_array($property, $this->ignored, true)) {
+                continue;
+            }
+
+            if (! (bool) $rule($subject->{$property})) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The failure raised when the rule does not hold: the supplied
+     * domain exception if any, otherwise a StrictViolationException.
+     */
+    public function failure(): Throwable
+    {
+        return $this->exception ?? new StrictViolationException($this->message);
+    }
+
     public function getIgnored(): array
     {
         return $this->ignored;
@@ -143,7 +190,7 @@ class Invariant
 
         try {
             match ($this->policy) {
-                HydrationPolicy::Strict => throw new StrictViolationException($this->message),
+                HydrationPolicy::Strict => throw $this->failure(),
                 HydrationPolicy::Lenient => $this->handleLenient($subject),
                 HydrationPolicy::Quarantine => $this->handleQuarantine($subject),
                 HydrationPolicy::AutoCorrect => $this->handleAutoCorrect($subject),
