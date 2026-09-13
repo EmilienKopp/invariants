@@ -23,4 +23,9 @@ final class InvalidInvariantDefinitionException extends LogicException
     {
         return new self('Lenient policy requires at least one touched property to allow ignoring.');
     }
+
+    public static function closureDefaultWithTouches(): self
+    {
+        return new self('A Closure default self-corrects and cannot be combined with touched properties; drop touches or use a scalar default.');
+    }
 }

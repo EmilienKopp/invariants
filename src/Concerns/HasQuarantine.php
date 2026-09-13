@@ -9,20 +9,20 @@ use Splitstack\Invariants\Contracts\EnforcesInvariants;
  */
 trait HasQuarantine
 {
-    private bool $quarantined = false;
+    private bool $__quarantined = false;
 
     /** @var list<string> */
-    private array $quarantineReasons = [];
+    private array $__quarantineReasons = [];
 
     public function quarantine(string $reason): void
     {
-        $this->quarantined = true;
-        $this->quarantineReasons[] = $reason;
+        $this->__quarantined = true;
+        $this->__quarantineReasons[] = $reason;
     }
 
     public function isQuarantined(): bool
     {
-        return $this->quarantined;
+        return $this->__quarantined;
     }
 
     /**
@@ -30,6 +30,6 @@ trait HasQuarantine
      */
     public function quarantineReasons(): array
     {
-        return $this->quarantineReasons;
+        return $this->__quarantineReasons;
     }
 }

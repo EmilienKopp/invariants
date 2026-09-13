@@ -186,6 +186,79 @@ $account->assertInvariants(); // balance is now 0, no exception thrown
 
 Very useful for batch processing or when you have legacy data that you KNOW is wrong but still want to manipulate.
 
+### Lenient mode
+
+Will avoid throwing. Useful when you want to check invariants and record events
+without interrupting the flow of your program, for example in logging or monitoring scenarios.
+
+## `StateGuard` for ad-hoc state checks
+
+`StateGuard` is used when you want to declare reusable, named state checks
+evaluated on demand. Ideal to define guards for specific but repetitive conditions.
+
+### Example
+
+```php
+use Splitstack\Invariants\StateGuard;
+
+class Account
+{
+    protected function balanceNonNegative(): StateGuard
+    {
+        return StateGuard::make(
+            rule: fn () => $this->balance >= 0,
+            message: 'Balance cannot be negative',
+        );
+    }
+
+    public function substractFunds(int $amount): void
+    {
+        $this->balance -= $amount;
+
+        // assert-throw ...
+        $this->balanceNonNegative()->assert();
+
+        //... or check without throwing
+        if ($this->balanceNonNegative()->checks()) {
+            // continue with the operation
+        }
+    }
+}
+```
+
+### StateGuards are just invariants
+
+```php
+// Can use $touches
+$stateGuard = StateGuard::make(
+    rule: fn ($v) => $v >= 0,
+    message: 'Balance cannot be negative',
+    touches: ['balance'],
+);
+
+// Can use hydration policies like AutoCorrect or Quarantine
+function nonNegative(): StateGuard
+{
+    return StateGuard::make(
+        rule: fn ($v) => $v >= 0,
+        message: 'Balance cannot be negative',
+        touches: ['balance'],
+        policy: HydrationPolicy::AutoCorrect,
+        default: 0,
+    );
+}
+$this->assert($entity); // will correct instead of throwing
+
+// Can use quarantine to isolate invalid state without throwing
+$stateGuard = StateGuard::make(
+    rule: fn ($v) => $v >= 0,
+    message: 'Balance cannot be negative',
+    touches: ['balance'],
+    policy: HydrationPolicy::Quarantine,
+);
+$stateGuard->assert($subject); // will quarantine instead of throwing
+```
+
 ## Dispatching events on violation
 
 You can have a violated invariant fire an event through your own bus. The

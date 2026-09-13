@@ -34,7 +34,11 @@ class Invariant
         public readonly mixed $event = null,
         public readonly ?Throwable $exception = null,
     ) {
-        if ($this->policy === HydrationPolicy::AutoCorrect && $this->touches === []) {
+        if ($this->default instanceof Closure && $this->touches !== []) {
+            throw InvalidInvariantDefinitionException::closureDefaultWithTouches();
+        }
+
+        if ($this->policy === HydrationPolicy::AutoCorrect && $this->touches === [] && ! ($this->default instanceof Closure)) {
             throw InvalidInvariantDefinitionException::autoCorrectWithoutTouches();
         }
 
@@ -204,6 +208,12 @@ class Invariant
 
     private function handleAutoCorrect(?EnforcesInvariants $subject = null): void
     {
+        if ($this->default instanceof Closure) {
+            ($this->default)();
+
+            return; // Auto-corrected without a subject, exit early
+        }
+
         if ($subject === null) {
             throw MissingSubjectException::forAutoCorrect();
         }

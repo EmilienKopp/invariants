@@ -3,14 +3,10 @@
 namespace Splitstack\Invariants;
 
 use Splitstack\Invariants\Contracts\EnforcesInvariants;
-use Splitstack\Invariants\Support\InvariantReflector;
 
 /**
- * An Invariant used as an inline guard clause rather than an auto-discovered
- * class invariant. Because {@see InvariantReflector}
- * matches the Invariant return type exactly, methods typed `: StateGuard` are
- * deliberately skipped by assertInvariants(). Use it for ad-hoc state checks
- * you evaluate yourself, e.g. `StateGuard::make(...)->checks()`.
+ * Skips auto-discovery by the invariant system.
+ * Use it for ad-hoc state checks you evaluate yourself
  */
 class StateGuard extends Invariant
 {

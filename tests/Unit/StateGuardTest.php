@@ -2,7 +2,9 @@
 
 use Splitstack\Invariants\Concerns\AssertsInvariants;
 use Splitstack\Invariants\Contracts\EnforcesInvariants;
+use Splitstack\Invariants\Exceptions\InvalidInvariantDefinitionException;
 use Splitstack\Invariants\Exceptions\StrictViolationException;
+use Splitstack\Invariants\HydrationPolicy;
 use Splitstack\Invariants\Invariant;
 use Splitstack\Invariants\StateGuard;
 use Splitstack\Invariants\Support\InvariantReflector;
@@ -87,3 +89,96 @@ it('does not auto-discover StateGuard-typed methods', function () {
 it('assertInvariants() ignores StateGuard methods and still enforces invariants', function () {
     (new Wallet(balance: 10))->assertInvariants();
 })->throwsNoExceptions();
+
+it('auto-corrects a failing StateGuard rule', function () {
+    $c = new class implements EnforcesInvariants
+    {
+        use AssertsInvariants;
+
+        public int $balance = -1;
+
+        public function balanceNonNegative(): StateGuard
+        {
+            return StateGuard::make(
+                rule: fn ($v) => $v >= 0,
+                message: 'Balance cannot be negative',
+                policy: HydrationPolicy::AutoCorrect,
+                default: 0,
+                touches: ['balance']
+            );
+        }
+
+        public function substractFunds($int): void
+        {
+            $this->balance -= $int;
+            $this->balanceNonNegative()->assert($this);
+        }
+
+        public function addFunds($int): void
+        {
+            $this->balance += $int;
+            $this->balanceNonNegative()->assert($this);
+        }
+    };
+
+    $c->assertInvariants(); // Should not throw, no-op on state guard
+    expect(fn () => $c->balanceNonNegative()->assert($c))->not->toThrow(StrictViolationException::class); // Should not throw due to auto-correction
+    expect($c->balance)->toBe(0); // Should be auto-corrected to 0
+
+    expect(fn () => $c->addFunds(10))->not->toThrow(StrictViolationException::class); // Should not throw due to auto-correction
+    expect(fn () => $c->substractFunds(20))->not->toThrow(StrictViolationException::class); // Should not throw due to auto-correction
+    expect($c->balance)->toBe(0); // Should be auto-corrected to 0 after subtraction
+});
+
+it('can auto-correct without a subject when $default is a closure', function () {
+    $c = new class implements EnforcesInvariants
+    {
+        use AssertsInvariants;
+
+        public int $balance = -1;
+
+        public function balanceNonNegative(): StateGuard
+        {
+            return StateGuard::make(
+                rule: fn () => $this->balance >= 0,
+                message: 'Balance cannot be negative',
+                policy: HydrationPolicy::AutoCorrect,
+                default: fn () => $this->balance = 0,
+            );
+        }
+
+        public function substractFunds($int): void
+        {
+            $this->balance -= $int;
+            $this->balanceNonNegative()->assert($this);
+        }
+
+        public function addFunds($int): void
+        {
+            $this->balance += $int;
+            $this->balanceNonNegative()->assert($this);
+        }
+    };
+
+    $c->balanceNonNegative()->assert(); // Should auto-correct without a subject
+    expect($c->balance)->toBe(0); // Should be auto-corrected to 0
+});
+
+it('rejects a Closure default combined with touches', function () {
+    Invariant::make(
+        rule: fn ($v) => $v >= 0,
+        message: 'Balance cannot be negative',
+        policy: HydrationPolicy::AutoCorrect,
+        default: fn () => 0,
+        touches: ['balance'],
+    );
+})->throws(InvalidInvariantDefinitionException::class);
+
+it('rejects a Closure default combined with touches on a non-AutoCorrect policy', function () {
+    Invariant::make(
+        rule: fn ($v) => $v >= 0,
+        message: 'Balance cannot be negative',
+        default: fn () => 0,
+        touches: ['balance'],
+    );
+})->throws(InvalidInvariantDefinitionException::class);
