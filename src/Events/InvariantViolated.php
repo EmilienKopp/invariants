@@ -2,8 +2,6 @@
 
 namespace Splitstack\Invariants\Events;
 
-use Splitstack\Invariants\Attributes\InvariantEvent;
-
 /**
  * Default event dispatched on violation when no custom event class is named.
  */

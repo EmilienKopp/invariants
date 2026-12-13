@@ -87,6 +87,26 @@ class Account implements EnforcesInvariants
 > scope here. `laravel-domainable`'s `Entity` proxy provides that automatic
 > behavior on top of the same core.
 
+#### Registry (optional caching layer)
+
+`InvariantRegistry` maps a class to its invariant method names. It's opt-in:
+while a class has no entries, `assertInvariants()` reflects as usual. Once a
+class is registered, `assertInvariants()` runs exactly the registered methods
+and skips reflection.
+
+```php
+use Splitstack\Invariants\InvariantRegistry;
+
+// Populate from reflection once (e.g. at boot), then chain as usual.
+(new Account())->cacheReflection();
+
+// Or register by hand to pick which invariants run.
+InvariantRegistry::register(Account::class, 'balanceNonNegative');
+
+InvariantRegistry::lookup(Account::class); // ['balanceNonNegative'], or null if unregistered
+InvariantRegistry::clear(Account::class);  // back to reflection
+```
+
 ## Hydration policies
 
 The `policy:` argument decides what happens when a rule fails:

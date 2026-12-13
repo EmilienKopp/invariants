@@ -9,6 +9,7 @@ use Splitstack\Invariants\Events\InvariantViolated;
 use Splitstack\Invariants\Exceptions\InvariantViolationException;
 use Splitstack\Invariants\Exceptions\StrictViolationException;
 use Splitstack\Invariants\Invariant;
+use Splitstack\Invariants\InvariantRegistry;
 use Splitstack\Invariants\Support\EventDispatcher;
 use Splitstack\Invariants\Support\InvariantReflector;
 
@@ -31,7 +32,7 @@ trait AssertsInvariants
     {
         $dispatcher = InvariantReflector::dispatcher($this);
 
-        foreach (InvariantReflector::scan($this) as $label => $method) {
+        foreach ($this->getInvariantMethods() as $label => $method) {
             $invariant = $this->{$method}();
 
             if ($touches !== null && array_intersect($touches, $invariant->touches) === []) {
@@ -50,6 +51,34 @@ trait AssertsInvariants
                 $this->dispatchInvariantEvent($dispatcher, $method, $invariant);
             }
         }
+    }
+
+    /**
+     * Stores this class's reflected invariant methods in the registry.
+     */
+    public function cacheReflection(): static
+    {
+        foreach (InvariantReflector::scan($this) as $method) {
+            InvariantRegistry::register(static::class, $method);
+        }
+
+        return $this;
+    }
+
+    /**
+     * Registered methods if any, otherwise the reflected ones.
+     *
+     * @return array<string, string> map of label => method name
+     */
+    private function getInvariantMethods(): array
+    {
+        $registered = InvariantRegistry::lookup(static::class);
+
+        if ($registered === null) {
+            return InvariantReflector::scan($this);
+        }
+
+        return array_combine($registered, $registered);
     }
 
     private function dispatchInvariantEvent(?DispatchesEvents $dispatcher, string $method, Invariant $invariant): void
