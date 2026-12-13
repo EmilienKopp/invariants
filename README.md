@@ -364,3 +364,5 @@ composer test
 ## License
 
 MIT
+
+<!-- branch-protection test: 2026-12-13T04:29:30Z -->
