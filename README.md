@@ -348,6 +348,51 @@ use Splitstack\Invariants\Support\EventDispatcher;
 EventDispatcher::resolveUsing(fn (string $class) => app($class));
 ```
 
+## Listing rules with the registry
+
+`InvariantRegistry` collects every invariant and state guard declared on your
+`EnforcesInvariants` classes, so you can list them (for a CLI command, docs, or
+a static check) without running them.
+
+Discover once at boot, by directory or namespace:
+
+```php
+use Splitstack\Invariants\Registry\InvariantRegistry;
+
+InvariantRegistry::discoverInvariants(__DIR__.'/app/Domain'); // a directory
+InvariantRegistry::discoverInvariants('App\\Domain');         // or a PSR-4 namespace
+
+foreach (InvariantRegistry::all() as $rule) {
+    printf(
+        "%s::%s [%s] %s\n",
+        $rule->className,
+        $rule->methodName,
+        $rule->isGuard() ? 'guard' : 'invariant',
+        $rule->definition?->message ?? '(needs an instance)',
+    );
+}
+
+InvariantRegistry::forClass(Account::class); // rules for one class
+InvariantRegistry::clear();                  // reset
+```
+
+The scanner picks up no-argument methods returning `Invariant` or a subclass
+(so `StateGuard` methods are listed too, even though `assertInvariants()` skips
+them). Classes are never constructed: each method is called on an instance made
+without its constructor. If a method reads state the constructor would have
+set, the rule is still listed with its declared `type`, but `definition` is
+`null`.
+
+To register real definitions from a built object, call `registerInvariants()`
+(added by `AssertsInvariants`):
+
+```php
+(new Account(balance: 0))->registerInvariants();
+```
+
+You can also register by hand with
+`InvariantRegistry::register(Account::class, 'method', $invariant)`.
+
 ## Contract
 
 `EnforcesInvariants` is a three-method interface: `assertInvariants()`,

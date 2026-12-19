@@ -9,6 +9,7 @@ use Splitstack\Invariants\Events\InvariantViolated;
 use Splitstack\Invariants\Exceptions\InvariantViolationException;
 use Splitstack\Invariants\Exceptions\StrictViolationException;
 use Splitstack\Invariants\Invariant;
+use Splitstack\Invariants\Registry\DiscoveryScanner;
 use Splitstack\Invariants\Support\EventDispatcher;
 use Splitstack\Invariants\Support\InvariantReflector;
 
@@ -50,6 +51,15 @@ trait AssertsInvariants
                 $this->dispatchInvariantEvent($dispatcher, $method, $invariant);
             }
         }
+    }
+
+    /**
+     * Records this class's invariants and state guards in the registry,
+     * built from this instance.
+     */
+    public function registerInvariants(): void
+    {
+        (new DiscoveryScanner)->scanClass(static::class, $this);
     }
 
     private function dispatchInvariantEvent(?DispatchesEvents $dispatcher, string $method, Invariant $invariant): void
