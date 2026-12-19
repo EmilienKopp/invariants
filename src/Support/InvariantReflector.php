@@ -9,7 +9,10 @@ use Splitstack\Invariants\Attributes\InvariantEvent;
 use Splitstack\Invariants\Invariant;
 
 /**
- * Discovers invariants by scanning for methods whose return type is {@see Invariant}.
+ * Discovers invariants by scanning for no-argument methods whose return type is
+ * {@see Invariant}. Requiring zero arguments lets a class expose Invariant-returning
+ * helpers (factories that take a property name, a bound, etc.) without them being
+ * mistaken for discoverable invariants.
  */
 final class InvariantReflector
 {
@@ -39,7 +42,7 @@ final class InvariantReflector
         foreach ($ref->getMethods() as $method) {
             $returnType = $method->getReturnType();
 
-            if ($returnType instanceof ReflectionNamedType && $returnType->getName() === Invariant::class) {
+            if ($returnType instanceof ReflectionNamedType && $returnType->getName() === Invariant::class && $method->getNumberOfRequiredParameters() === 0) {
                 $invariants[$method->getName()] = $method->getName();
             }
         }
